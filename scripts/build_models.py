@@ -4,9 +4,10 @@
 Blender is optional; this script builds welded, smooth-shaded lofted meshes,
 hand-painted albedo maps, and named pivots, then writes binary glTF 2.0 files.
 
-knight.glb, frost_lich.glb, and goblin_raider.glb are Blender-authored replacements.
-This script skips those files unless --overwrite-blender is passed, so a rebuild
-cannot accidentally clobber the sculpted models.
+knight.glb, frost_lich.glb, goblin_raider.glb, nordic_draugr.glb, and ogre.glb
+are Blender-authored replacements. This script skips those files unless
+--overwrite-blender is passed, so a rebuild cannot accidentally clobber the
+sculpted models.
 """
 
 from __future__ import annotations
@@ -2429,7 +2430,7 @@ def build_nordic_draugr() -> tuple[Node, GlbBuilder]:
     return root, b
 
 
-BLENDER_AUTHORED = {"knight.glb", "frost_lich.glb", "goblin_raider.glb"}
+BLENDER_AUTHORED = {"knight.glb", "frost_lich.glb", "goblin_raider.glb", "nordic_draugr.glb", "ogre.glb"}
 
 
 def main() -> None:

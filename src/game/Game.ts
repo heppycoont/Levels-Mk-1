@@ -1653,7 +1653,7 @@ export class Game {
     const ent = brain.entity;
     if (!ent.body || !this.playerBody) return;
     const arm = ent.mesh.getObjectByName("ArmR");
-    const club = ent.mesh.getObjectByName("ogre-club");
+    const club = ent.mesh.getObjectByName("ogre-club") ?? ent.mesh.getObjectByName("WeaponSocket");
     ent.mesh.rotation.y = Math.atan2(dx, dz);
     brain.knockT = Math.max(0, brain.knockT - dt);
     if (brain.state === "attack") {

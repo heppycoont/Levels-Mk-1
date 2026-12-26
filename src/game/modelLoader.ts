@@ -11,6 +11,7 @@ export const CHARACTER_MODELS = {
   ice_skeleton: "/models/ice_skeleton.glb",
   frost_lich: "/models/frost_lich.glb",
   nordic_draugr: "/models/nordic_draugr.glb",
+  ogre: "/models/ogre.glb",
   builder_npc: "/models/builder_npc.glb",
   potion_seller: "/models/potion_seller.glb",
 } as const;
@@ -124,7 +125,9 @@ export function setCharacterHands(root: THREE.Object3D, left: HandPose, right: H
     root.userData.authoredHands ||
     root.getObjectByName("knight")?.userData.authoredHands ||
     root.getObjectByName("frost_lich")?.userData.authoredHands ||
-    root.getObjectByName("goblin_raider")?.userData.authoredHands
+    root.getObjectByName("goblin_raider")?.userData.authoredHands ||
+    root.getObjectByName("nordic_draugr")?.userData.authoredHands ||
+    root.getObjectByName("ogre")?.userData.authoredHands
   ) {
     return;
   }
@@ -149,7 +152,7 @@ export async function preloadCharacterModels(): Promise<void> {
           const root = gltf.scene;
           const blenderAuthored = (gltf.asset?.generator ?? "").toLowerCase().includes("blender");
           root.userData.blenderAuthored = blenderAuthored;
-          root.userData.authoredHands = blenderAuthored && (id === "knight" || id === "frost_lich" || id === "goblin_raider");
+          root.userData.authoredHands = blenderAuthored && (id === "knight" || id === "frost_lich" || id === "goblin_raider" || id === "nordic_draugr" || id === "ogre");
           polishMaterials(root, blenderAuthored);
           if (!root.userData.authoredHands) applyDefaultHandPoses(root, id);
           cache.set(id, root);

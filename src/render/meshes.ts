@@ -3,7 +3,8 @@ import { painted, type TextureSet } from "./textures";
 import type { Rng } from "../world/rng";
 import type { BodyPart, BodyPartId, EnemyArchetype } from "../entities/types";
 import { cloneCharacterModel, findNamed, setCharacterHands } from "../game/modelLoader";
-import type { KeywordId } from "../keywords/registry";
+import { combinedTint, type KeywordId } from "../keywords/registry";
+import type { EnemyRarity } from "../game/rarity";
 import { makeOgre, makeSpider, makeThrall } from "./m5meshes";
 import { makeBoar, makeEnt, makePlant } from "./m6meshes";
 
@@ -1714,17 +1715,55 @@ function makeEnemyFallback(archetype: EnemyArchetype, tex: TextureSet): { group:
   return { group: g, parts };
 }
 
-function enemyModelId(archetype: EnemyArchetype): "orc_brute" | "skeleton_knight" | "goblin_raider" | "ice_skeleton" | "nordic_draugr" | "frost_lich" {
+function enemyModelId(archetype: EnemyArchetype): "orc_brute" | "skeleton_knight" | "goblin_raider" | "ice_skeleton" | "nordic_draugr" | "frost_lich" | "ogre" {
   if (archetype === "brute") return "orc_brute";
   if (archetype === "skeleton") return "skeleton_knight";
   if (archetype === "ice_skeleton") return "ice_skeleton";
   if (archetype === "draugr") return "nordic_draugr";
   if (archetype === "lich") return "frost_lich";
+  if (archetype === "ogre") return "ogre";
   return "goblin_raider";
 }
 
+const KEYWORD_TINT_TAGS = new Set<KeywordId>(["frost", "fire", "venom", "poison", "void", "storm", "arcane"]);
+
+/** Light keyword wash and emissive accent that leaves packed albedo readable. */
+export function tintPackedEnemy(root: THREE.Object3D, tags: readonly KeywordId[]): void {
+  const tintTags = tags.filter((tag) => KEYWORD_TINT_TAGS.has(tag));
+  if (tintTags.length === 0) return;
+  const tint = new THREE.Color(combinedTint(tintTags, 0xffffff));
+  const strength = tintTags.includes("void") ? 0.16 : 0.1;
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const material of mats) {
+      if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+      material.color.lerp(tint, strength);
+      const eye = material.name.toLowerCase().includes("eye");
+      if (eye) {
+        material.emissive.lerp(tint, 0.45);
+        material.emissiveIntensity = Math.max(material.emissiveIntensity, 0.42);
+      }
+      material.needsUpdate = true;
+    }
+  });
+}
+
+export function addEnemyRarityAura(root: THREE.Object3D, rarity: EnemyRarity, radius: number): void {
+  if (rarity === "normal" || root.getObjectByName("rarity-aura")) return;
+  const color = rarity === "boss" ? 0xfbbf24 : rarity === "elite" ? 0xc084fc : 0x4ade80;
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.72, radius, 20),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.04;
+  ring.name = "rarity-aura";
+  root.add(ring);
+}
+
 export function enemyBodyHeight(archetype: EnemyArchetype | null): number {
-  if (archetype === "ogre") return 0.98;
+  if (archetype === "ogre") return 0.92;
   if (archetype === "ent") return 1.15;
   if (archetype === "boar") return 0.4;
   if (archetype === "plant") return 0.42;
@@ -1732,7 +1771,7 @@ export function enemyBodyHeight(archetype: EnemyArchetype | null): number {
   if (archetype === "thrall") return 0.52;
   if (archetype === "brute") return 0.7;
   if (archetype === "lich") return 1.18;
-  if (archetype === "draugr") return 0.62;
+  if (archetype === "draugr") return 0.5;
   return 0.55;
 }
 
@@ -1741,21 +1780,26 @@ export function makeEnemy(
   tex: TextureSet,
   tags: readonly KeywordId[] = [],
 ): { group: THREE.Group; parts: BodyPart[] } {
-  if (archetype === "ogre") return makeOgre(tags);
   if (archetype === "spider") return makeSpider(tags);
   if (archetype === "thrall") return makeThrall(tags);
   if (archetype === "boar") return makeBoar();
   if (archetype === "ent") return makeEnt();
   if (archetype === "plant") return makePlant();
   const model = cloneCharacterModel(enemyModelId(archetype));
-  if (!model) return makeEnemyFallback(archetype === "goblin" || archetype === "brute" ? archetype : "skeleton", tex);
+  if (!model) {
+    if (archetype === "ogre") return makeOgre(tags);
+    return makeEnemyFallback(archetype === "goblin" || archetype === "brute" ? archetype : "skeleton", tex);
+  }
   const g = new THREE.Group();
+  // Blender exports are already metres, feet at Y=0, facing +Z. Leave that scale alone.
   if (archetype === "skeleton" || archetype === "ice_skeleton") model.scale.setScalar(1.22);
   if (archetype === "goblin") model.scale.setScalar(model.userData.authoredHands ? 1.0 : 1.16);
   if (archetype === "brute") model.scale.setScalar(1.18);
-  if (archetype === "draugr") model.scale.setScalar(1.2);
+  if (archetype === "draugr") model.scale.setScalar(model.userData.authoredHands ? 1.0 : 1.2);
   if (archetype === "lich") model.scale.setScalar(model.userData.authoredHands ? 1.0 : 1.16);
+  if (archetype === "ogre") model.scale.setScalar(1.0);
   g.add(model);
+  if (archetype === "draugr" || archetype === "ogre") tintPackedEnemy(model, tags);
   if (archetype === "lich") setCharacterHands(model, "cast", "weapon");
   else setCharacterHands(model, "open", "weapon");
   if (archetype === "ice_skeleton") {
@@ -1810,6 +1854,14 @@ export function makeEnemy(
     bind("rightArm", ["ArmR", "rightArm"], 14);
     bind("leftLeg", ["LegL", "leftLeg"], 16);
     bind("rightLeg", ["LegR", "rightLeg"], 16);
+  } else if (archetype === "ogre") {
+    bind("torso", ["Torso", "torso"], 120);
+    bind("head", ["Head", "head"], 48);
+    bind("leftArm", ["ArmL", "leftArm"], 36);
+    bind("rightArm", ["ArmR", "rightArm"], 36);
+    bind("leftLeg", ["LegL", "leftLeg"], 40);
+    bind("rightLeg", ["LegR", "rightLeg"], 40);
+    g.userData.ogreHeight = 3.42;
   } else {
     bind("torso", ["Torso", "torso"], 55);
     bind("head", ["Head", "head"], 18);
@@ -1818,7 +1870,7 @@ export function makeEnemy(
     bind("leftLeg", ["LegL", "leftLeg"], 18);
     bind("rightLeg", ["LegR", "rightLeg"], 18);
   }
-  g.add(shadowDisc(archetype === "brute" || archetype === "draugr" ? 0.85 : archetype === "lich" ? 0.7 : 0.55));
+  g.add(shadowDisc(archetype === "ogre" ? 1.15 : archetype === "brute" || archetype === "draugr" ? 0.85 : archetype === "lich" ? 0.7 : 0.55));
   void tex;
   return { group: g, parts };
 }

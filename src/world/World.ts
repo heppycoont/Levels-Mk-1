@@ -5,6 +5,7 @@ import {
   makeBasalt,
   makeCampfire,
   makeCobble,
+  addEnemyRarityAura,
   enemyBodyHeight,
   makeEnemy,
   makeGrassTuft,
@@ -754,6 +755,9 @@ export class WorldBuilder {
     if (archetype === "goblin" && variant) dressGoblin(built.group, variant, rarity);
     const scale = enemyRarityScale(rarity) * (archetype === "ent" ? 1.15 : archetype === "boar" ? 1.05 : 1);
     built.group.scale.multiplyScalar(scale);
+    if (archetype === "draugr" || archetype === "ogre") {
+      addEnemyRarityAura(built.group, rarity, archetype === "ogre" ? 1.35 : 0.78);
+    }
     const title = rarityTitle(rarity);
     const baseName =
       opts?.name ??
