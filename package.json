@@ -1,0 +1,27 @@
+{
+  "name": "levels",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Levels — Milestone 1 vertical slice. Real-time third-person PS2-style dark-fantasy web game.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "typecheck": "tsc --noEmit",
+    "build:models": "python3 scripts/build_models.py"
+  },
+  "dependencies": {
+    "@dgreenheck/ez-tree": "^1.1.0",
+    "cannon-es": "^0.20.0",
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.6",
+    "three": "0.187.0",
+    "three.quarks": "^0.18.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

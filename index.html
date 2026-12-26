@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#070403" />
+    <link rel="icon" href="data:," />
+    <title>Levels</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+      <div id="vignette"></div>
+      <div id="injury-fx" aria-hidden="true"></div>
+      <div id="hud" class="hidden">
+        <div id="hud-top">
+          <div class="bars">
+            <div id="body-map" aria-label="Body health"></div>
+            <div class="bar-row">
+              <span class="bar-label">STA</span>
+              <div class="bar"><div id="sta-fill" class="fill sta"></div></div>
+              <span id="sta-text" class="bar-num">100</span>
+            </div>
+          </div>
+          <div id="biome-chip">Home Base</div>
+          <div id="compass" aria-hidden="true">
+            <div id="compass-needle"></div>
+            <span>Home</span>
+          </div>
+          <div id="controller-badge" class="hidden">Gamepad</div>
+        </div>
+        <div id="biome-banner" class="faded">
+          <div id="biome-name">Home Base</div>
+        </div>
+        <div id="world-map" class="hidden">
+          <div id="world-map-title">Biome Territories</div>
+          <canvas id="world-map-canvas" width="492" height="492"></canvas>
+          <div id="world-map-legend">Gold town · Meadow · Forest · Ember · Frost · Mire · Void · White mark is you</div>
+        </div>
+        <div id="hud-skills">
+          <div>SPD <span id="sk-speed">1</span></div>
+          <div>END <span id="sk-endurance">1</span></div>
+          <div>STR <span id="sk-strength">1</span></div>
+          <div>LIFT <span id="sk-lift">22</span>kg</div>
+        </div>
+        <div id="hud-loadout">
+          <div id="weapon-name">Light Blade</div>
+          <div id="armor-name">Light Tunic</div>
+          <div id="held-name"></div>
+          <div id="belt-name">Belt empty · H drink</div>
+        </div>
+        <div id="keyword-inspector" class="hidden">
+          <div id="insp-name"></div>
+          <div id="insp-tags"></div>
+          <div id="insp-meta"></div>
+        </div>
+        <div id="crosshair"></div>
+        <div id="float-notes"></div>
+        <div id="prompt" class="hidden"></div>
+        <div id="hint-bar">WASD move · Mouse look · LMB attack · F lift/throw · E interact · Q armor · 1/2 weapons · 3 eat · 4 brew · M map · Esc pause · U or R unstuck</div>
+      </div>
+      <div id="title-screen">
+        <div class="title-card">
+          <p class="eyebrow">Graphics Pass 3 · WoW Classic Dark Fantasy</p>
+          <h1>LEVELS</h1>
+          <p class="tagline">Walk out of Home Base into a seeded overworld of meadow, forest, and hostile biomes.</p>
+          <p class="seed-line">Seed <span id="title-seed">0</span></p>
+          <button id="btn-roll-seed" type="button">Roll New World Seed</button>
+          <div id="race-select" role="group" aria-label="Character">
+            <button id="btn-race-knight" type="button" class="race-btn active" data-race="knight">Knight</button>
+            <button id="btn-race-goblin" type="button" class="race-btn" data-race="goblin">Goblin</button>
+            <button id="btn-race-elf" type="button" class="race-btn" data-race="elf">Elf</button>
+          </div>
+          <button id="btn-start" type="button">Enter Home Base</button>
+          <p class="controls-note">Controller or keyboard. Click to lock the mouse.</p>
+        </div>
+      </div>
+      <div id="pause-screen" class="hidden">
+        <div class="panel">
+          <h2>Paused</h2>
+          <p id="pause-seed"></p>
+          <button id="btn-resume" type="button">Resume</button>
+          <button id="btn-unstuck" type="button">Unstuck (U)</button>
+          <button id="btn-return-town" type="button">Return to Town</button>
+          <button id="btn-new-run" type="button">New Run / Seed</button>
+          <button id="btn-res-toggle" type="button">Toggle Crisp Resolution</button>
+          <p class="muted">Home Base stash survives new runs and death.</p>
+        </div>
+      </div>
+      <div id="merchant-panel" class="panel-overlay hidden">
+        <div class="panel wide">
+          <h2>Wandering Merchant</h2>
+          <p id="merchant-gold"></p>
+          <div class="split">
+            <div>
+              <h3>Buy</h3>
+              <div id="merchant-buy"></div>
+            </div>
+            <div>
+              <h3>Sell loot</h3>
+              <div id="merchant-sell"></div>
+            </div>
+          </div>
+          <button id="btn-close-merchant" type="button">Leave</button>
+        </div>
+      </div>
+      <div id="shrine-panel" class="panel-overlay hidden">
+        <div class="panel wide">
+          <h2>Chapel Vault</h2>
+          <p class="muted" id="shrine-slots">Chosen loot persists in the Chapel Vault across death and New Run.</p>
+          <div class="split">
+            <div>
+              <h3>Run pack</h3>
+              <div id="shrine-pack"></div>
+            </div>
+            <div>
+              <h3>Home Base Stash</h3>
+              <div id="shrine-stash"></div>
+            </div>
+          </div>
+          <button id="btn-close-shrine" type="button">Leave</button>
+        </div>
+      </div>
+      <div id="builder-panel" class="panel-overlay hidden">
+        <div class="panel wide">
+          <p class="eyebrow">Settlement Works</p>
+          <h2>Builder Upgrade Panel</h2>
+          <p id="builder-gold"></p>
+          <p id="builder-def" class="muted"></p>
+          <div id="builder-upgrades"></div>
+          <button id="btn-close-builder" type="button">Leave</button>
+        </div>
+      </div>
+      <div id="alchemy-panel" class="panel-overlay hidden">
+        <div class="panel wide">
+          <p class="eyebrow">Apothecary</p>
+          <h2>Potion Seller</h2>
+          <p id="alchemy-gold"></p>
+          <p class="muted">Keyword potions go to your belt. Press H to drink during a run.</p>
+          <div id="alchemy-buy"></div>
+          <button id="btn-close-alchemy" type="button">Leave</button>
+        </div>
+      </div>
+      <div id="station-panel" class="panel-overlay hidden">
+        <div class="panel wide">
+          <p class="eyebrow">Home Base Works</p>
+          <h2 id="station-title">Alchemy Station</h2>
+          <p id="station-tier" class="muted"></p>
+          <div class="split">
+            <div>
+              <h3>Pouch</h3>
+              <div id="station-pouch"></div>
+            </div>
+            <div>
+              <h3>Brews</h3>
+              <div id="station-recipes"></div>
+            </div>
+          </div>
+          <div id="station-upgrade"></div>
+          <button id="btn-close-station" type="button">Leave</button>
+        </div>
+      </div>
+      <div id="death-screen" class="hidden">
+        <div class="panel">
+          <h2>Fallen</h2>
+          <p>The clearing takes you back. Stashed loot remains.</p>
+          <button id="btn-respawn" type="button">Rise at the Shrine</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
