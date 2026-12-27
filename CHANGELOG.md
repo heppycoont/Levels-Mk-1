@@ -10,6 +10,16 @@ Keep entries concise, chronological (newest first), and synced with both https:/
 
 ---
 
+## 2026-12-27
+
+### Fixed — Chunk-Border Stuttering
+- Queued/stepped chunk loading and unloading with 1-chunk hysteresis so crossing borders no longer hitch.
+- Fixed the point-light pool to stop Three.js shader recompilation stalls.
+- Cached/shared biome materials, geometries, trees, and nameplates.
+- Smooth biome particle, fog, and sky blending.
+
+---
+
 ## 2026-12-25
 
 ### Added — Documentation & Collaboration Setup

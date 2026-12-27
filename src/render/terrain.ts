@@ -2,8 +2,17 @@ import * as THREE from "three";
 import type { BiomeId } from "../world/World";
 
 const textures = new Map<BiomeId, { map: THREE.CanvasTexture; bump: THREE.CanvasTexture; rough: THREE.CanvasTexture }>();
+const groundMats = new Map<BiomeId, THREE.MeshStandardMaterial>();
+const groundGeos = new Map<string, THREE.PlaneGeometry>();
+const windCache = new Map<string, THREE.MeshStandardMaterial>();
+const geoCache = new Map<string, THREE.BufferGeometry>();
+const poolMatCache = new Map<string, THREE.ShaderMaterial>();
+const poolGeoCache = new Map<string, THREE.CircleGeometry>();
+const ruinCache = new Map<BiomeId, THREE.Group>();
 const windMats: THREE.MeshStandardMaterial[] = [];
 const poolMats: THREE.ShaderMaterial[] = [];
+
+const BIOMES: BiomeId[] = ["town", "meadow", "woods", "forest", "crypt", "mire", "void"];
 
 const PALETTE: Record<BiomeId, { base: string; a: string; b: string; c: string; d: string }> = {
   town: { base: "#6a5a40", a: "#8d7852", b: "#3e3428", c: "#b09a70", d: "#4a4034" },
@@ -110,8 +119,10 @@ function paint(biome: BiomeId): { map: THREE.CanvasTexture; bump: THREE.CanvasTe
 }
 
 function groundMaterial(biome: BiomeId): THREE.MeshStandardMaterial {
+  const cached = groundMats.get(biome);
+  if (cached) return cached;
   const tex = paint(biome);
-  return new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardMaterial({
     map: tex.map,
     bumpMap: tex.bump,
     bumpScale: 0.045,
@@ -120,10 +131,23 @@ function groundMaterial(biome: BiomeId): THREE.MeshStandardMaterial {
     roughness: 0.92,
     metalness: 0.02,
   });
+  mat.userData.shared = true;
+  groundMats.set(biome, mat);
+  return mat;
+}
+
+function groundGeometry(size: number): THREE.PlaneGeometry {
+  const key = size.toFixed(2);
+  const cached = groundGeos.get(key);
+  if (cached) return cached;
+  const geo = new THREE.PlaneGeometry(size, size, 1, 1);
+  geo.userData.shared = true;
+  groundGeos.set(key, geo);
+  return geo;
 }
 
 export function painterlyGround(biome: BiomeId, size: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size, 1, 1), groundMaterial(biome));
+  const mesh = new THREE.Mesh(groundGeometry(size), groundMaterial(biome));
   mesh.rotation.x = -Math.PI / 2;
   mesh.receiveShadow = true;
   mesh.userData.painterly = true;
@@ -144,6 +168,9 @@ export function applyPainterlyTown(mesh: THREE.Mesh): void {
 }
 
 function windMaterial(color: number, emissive = 0x000000): THREE.MeshStandardMaterial {
+  const key = `${color}:${emissive}`;
+  const cached = windCache.get(key);
+  if (cached) return cached;
   const mat = new THREE.MeshStandardMaterial({
     color,
     emissive,
@@ -152,6 +179,7 @@ function windMaterial(color: number, emissive = 0x000000): THREE.MeshStandardMat
     metalness: 0.02,
     side: THREE.DoubleSide,
   });
+  mat.customProgramCacheKey = () => "levels-clutter-wind";
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = { value: 0 };
     mat.userData.shader = shader;
@@ -165,8 +193,19 @@ function windMaterial(color: number, emissive = 0x000000): THREE.MeshStandardMat
          transformed.z += sway * 0.45 * max(transformed.y, 0.0);`,
       );
   };
+  mat.userData.shared = true;
+  windCache.set(key, mat);
   windMats.push(mat);
   return mat;
+}
+
+function cachedGeo(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  const cached = geoCache.get(key);
+  if (cached) return cached;
+  const geo = make();
+  geo.userData.shared = true;
+  geoCache.set(key, geo);
+  return geo;
 }
 
 export function tickWind(time: number): void {
@@ -199,7 +238,12 @@ function tuftGeometry(kind: "blade" | "fern" | "reed"): THREE.BufferGeometry {
   geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  geo.userData.shared = true;
   return geo;
+}
+
+function sharedTuft(kind: "blade" | "fern" | "reed"): THREE.BufferGeometry {
+  return cachedGeo(`tuft:${kind}`, () => tuftGeometry(kind));
 }
 
 function scatter(
@@ -234,9 +278,7 @@ function scatter(
   return mesh;
 }
 
-export function makeClutter(biome: BiomeId, seed: number, cx: number, cz: number, size: number): THREE.Group {
-  const group = new THREE.Group();
-  group.userData.clutter = biome;
+function clutterLook(biome: BiomeId): { bladeColor: number; accent: number; emissive: number; kind: "blade" | "fern" | "reed"; primaryCount: number } {
   const bladeColor =
     biome === "meadow" ? 0x6f9a3c :
     biome === "woods" ? 0x3a6840 :
@@ -256,23 +298,49 @@ export function makeClutter(biome: BiomeId, seed: number, cx: number, cz: number
   const emissive = biome === "void" ? 0x6a40ff : biome === "forest" ? 0xff5a18 : 0x000000;
   const kind = biome === "mire" ? "reed" : biome === "woods" ? "fern" : "blade";
   const primaryCount = biome === "meadow" ? 140 : biome === "woods" ? 110 : 72;
-  if (biome === "crypt" || biome === "void") {
-    const shard = new THREE.ConeGeometry(biome === "void" ? 0.07 : 0.05, biome === "void" ? 0.55 : 0.38, 5);
-    shard.translate(0, 0.24, 0);
-    group.add(scatter(shard, windMaterial(bladeColor, emissive), primaryCount, seed, cx, cz, size, 1));
-    const crystal = new THREE.OctahedronGeometry(0.12, 0);
-    crystal.translate(0, 0.12, 0);
-    group.add(scatter(crystal, windMaterial(accent, biome === "void" ? 0x6a40ff : 0x88c8e8), 18, seed + 9, cx, cz, size, 1));
-  } else {
-    group.add(scatter(tuftGeometry(kind), windMaterial(bladeColor, emissive), primaryCount, seed, cx, cz, size, 1));
-    const accentGeo = biome === "mire" ? new THREE.SphereGeometry(0.09, 6, 5) : new THREE.ConeGeometry(0.045, 0.16, 5);
-    accentGeo.translate(0, biome === "mire" ? 0.08 : 0.42, 0);
-    group.add(scatter(accentGeo, windMaterial(accent, biome === "forest" ? 0xff6a22 : 0x000000), biome === "meadow" ? 36 : 22, seed + 17, cx, cz, size, 1));
+  return { bladeColor, accent, emissive, kind, primaryCount };
+}
+
+export function makeClutterLayer(biome: BiomeId, seed: number, cx: number, cz: number, size: number, layer: 0 | 1): THREE.InstancedMesh {
+  const look = clutterLook(biome);
+  if (layer === 0) {
+    if (biome === "crypt" || biome === "void") {
+      const shard = cachedGeo(`shard:${biome}`, () => {
+        const geo = new THREE.ConeGeometry(biome === "void" ? 0.07 : 0.05, biome === "void" ? 0.55 : 0.38, 5);
+        geo.translate(0, 0.24, 0);
+        return geo;
+      });
+      return scatter(shard, windMaterial(look.bladeColor, look.emissive), look.primaryCount, seed, cx, cz, size, 1);
+    }
+    return scatter(sharedTuft(look.kind), windMaterial(look.bladeColor, look.emissive), look.primaryCount, seed, cx, cz, size, 1);
   }
+  if (biome === "crypt" || biome === "void") {
+    const crystal = cachedGeo("crystal", () => {
+      const geo = new THREE.OctahedronGeometry(0.12, 0);
+      geo.translate(0, 0.12, 0);
+      return geo;
+    });
+    return scatter(crystal, windMaterial(look.accent, biome === "void" ? 0x6a40ff : 0x88c8e8), 18, seed + 9, cx, cz, size, 1);
+  }
+  const accentGeo = cachedGeo(`accent:${biome === "mire" ? "mire" : "cone"}`, () => {
+    const geo = biome === "mire" ? new THREE.SphereGeometry(0.09, 6, 5) : new THREE.ConeGeometry(0.045, 0.16, 5);
+    geo.translate(0, biome === "mire" ? 0.08 : 0.42, 0);
+    return geo;
+  });
+  return scatter(accentGeo, windMaterial(look.accent, biome === "forest" ? 0xff6a22 : 0x000000), biome === "meadow" ? 36 : 22, seed + 17, cx, cz, size, 1);
+}
+
+export function makeClutter(biome: BiomeId, seed: number, cx: number, cz: number, size: number): THREE.Group {
+  const group = new THREE.Group();
+  group.userData.clutter = biome;
+  group.add(makeClutterLayer(biome, seed, cx, cz, size, 0));
+  group.add(makeClutterLayer(biome, seed, cx, cz, size, 1));
   return group;
 }
 
-export function makePool(biome: "meadow" | "mire", x: number, z: number, radius: number): THREE.Mesh {
+function poolMaterial(biome: "meadow" | "mire"): THREE.ShaderMaterial {
+  const cached = poolMatCache.get(biome);
+  if (cached) return cached;
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -309,8 +377,24 @@ export function makePool(biome: "meadow" | "mire", x: number, z: number, radius:
       }
     `,
   });
+  mat.userData.shared = true;
+  poolMatCache.set(biome, mat);
   poolMats.push(mat);
-  const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 28), mat);
+  return mat;
+}
+
+function poolGeometry(radius: number): THREE.CircleGeometry {
+  const key = radius.toFixed(2);
+  const cached = poolGeoCache.get(key);
+  if (cached) return cached;
+  const geo = new THREE.CircleGeometry(radius, 28);
+  geo.userData.shared = true;
+  poolGeoCache.set(key, geo);
+  return geo;
+}
+
+export function makePool(biome: "meadow" | "mire", x: number, z: number, radius: number): THREE.Mesh {
+  const mesh = new THREE.Mesh(poolGeometry(radius), poolMaterial(biome));
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, 0.045, z);
   mesh.userData.pool = true;
@@ -318,7 +402,25 @@ export function makePool(biome: "meadow" | "mire", x: number, z: number, radius:
   return mesh;
 }
 
+function markShared(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    obj.geometry.userData.shared = true;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) mat.userData.shared = true;
+  });
+}
+
 export function makeBiomeRuin(biome: BiomeId): THREE.Group {
+  const cached = ruinCache.get(biome);
+  if (cached) return cached.clone(true);
+  const g = buildBiomeRuin(biome);
+  markShared(g);
+  ruinCache.set(biome, g);
+  return g.clone(true);
+}
+
+function buildBiomeRuin(biome: BiomeId): THREE.Group {
   const g = new THREE.Group();
   const stone = new THREE.MeshStandardMaterial({
     color: biome === "crypt" ? 0x8aa0b0 : biome === "void" ? 0x2a2438 : biome === "mire" ? 0x3a4a34 : 0x4a4034,
@@ -369,4 +471,39 @@ export function makeBiomeRuin(biome: BiomeId): THREE.Group {
     }
   });
   return g;
+}
+
+export function prewarmTerrain(): void {
+  for (const biome of BIOMES) {
+    paint(biome);
+    groundMaterial(biome);
+    if (biome !== "town") makeClutter(biome, 1, 0, 0, 4);
+    makeBiomeRuin(biome);
+  }
+  poolMaterial("meadow");
+  poolMaterial("mire");
+}
+
+export function attachBiomeWarmup(root: THREE.Group): void {
+  if (root.getObjectByName("biome-warmup")) return;
+  const warm = new THREE.Group();
+  warm.name = "biome-warmup";
+  warm.position.set(0, -140, 0);
+  for (const biome of BIOMES) {
+    if (biome === "town") continue;
+    const ground = painterlyGround(biome, 2);
+    ground.frustumCulled = false;
+    warm.add(ground);
+    const clutter = makeClutter(biome, 3, 0, 0, 2);
+    clutter.traverse((obj) => {
+      obj.frustumCulled = false;
+    });
+    warm.add(clutter);
+  }
+  const meadowPool = makePool("meadow", 0, 0, 2.2);
+  meadowPool.frustumCulled = false;
+  const mirePool = makePool("mire", 3, 0, 2.2);
+  mirePool.frustumCulled = false;
+  warm.add(meadowPool, mirePool);
+  root.add(warm);
 }

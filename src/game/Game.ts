@@ -273,10 +273,14 @@ export class Game {
     this.world = this.worldBuilder.build(this.seed);
     this.streamer = new ChunkStreamer(this.worldBuilder, this.world, this.physics, this.textures);
     this.streamer.update(this.world.spawn.x, this.world.spawn.z, null);
+    this.streamer.flush();
     this.playerBody = this.physics.addPlayer(this.world.spawn.x, this.world.spawn.y, this.world.spawn.z);
     this.playerMesh = makePlayer(this.textures, this.armored);
     this.renderer.scene.add(this.playerMesh);
     this.syncOverworld(1);
+    this.renderer.compileScene(this.cameraRig.camera);
+    this.renderer.render(this.cameraRig.camera);
+    this.streamer.hideWarmup();
     this.held = null;
     this.heldGrace.clear();
     this.stuck = false;
@@ -310,6 +314,7 @@ export class Game {
     this.playerPos.copy(this.world.spawn);
     this.cameraRig.snapTo(this.playerPos);
     this.streamer?.update(this.world.spawn.x, this.world.spawn.z, this.held?.id ?? null);
+    this.streamer?.flush();
     this.syncOverworld(1);
     this.setPaused(false);
     this.hud.note("Returned to Home Base");
@@ -415,6 +420,10 @@ export class Game {
 
     if (!this.started) {
       this.idleCamera(dt);
+      if (this.streamer && this.world) {
+        const p = this.playerBody?.position ?? this.world.spawn;
+        this.streamer.update(p.x, p.z, null);
+      }
       this.renderer.render(this.cameraRig.camera);
       return;
     }
@@ -3446,6 +3455,7 @@ export class Game {
     this.playerBody.position.set(x, 1.1, z);
     this.playerBody.velocity.set(0, 0, 0);
     this.streamer?.update(x, z, this.held?.id ?? null);
+    this.streamer?.flush();
     this.syncOverworld(1);
   }
 

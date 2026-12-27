@@ -101,6 +101,10 @@ export function biomeTreeKey(biome: BiomeId, variant: number): string {
   return "meadow-oak";
 }
 
+export function prewarmEzTrees(): void {
+  for (const key of Object.keys(LOOK)) prototype(key, 1000);
+}
+
 export function makeEzTree(biome: BiomeId, variant: number, seed: number): THREE.Group {
   const key = biomeTreeKey(biome, variant);
   const proto = prototype(key, 1000 + (seed % 97) + variant * 17);

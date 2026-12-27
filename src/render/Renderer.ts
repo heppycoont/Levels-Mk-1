@@ -20,6 +20,15 @@ export class GameRenderer {
   readonly moon: THREE.DirectionalLight;
   readonly rim: THREE.DirectionalLight;
   fog: THREE.FogExp2;
+  private readonly lookScratch = {
+    fog: new THREE.Color(),
+    ambient: new THREE.Color(),
+    bg: new THREE.Color(),
+    moon: new THREE.Color(),
+    rim: new THREE.Color(),
+    hemi: new THREE.Color(),
+    hemiGround: new THREE.Color(),
+  };
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
   private ao: N8AOPass | null = null;
@@ -78,6 +87,10 @@ export class GameRenderer {
     this.scene.add(this.sky);
     if (!this.particles) this.particles = new BiomeParticles(this.scene);
     void tex;
+  }
+
+  compileScene(camera: THREE.Camera): void {
+    this.renderer.compile(this.scene, camera);
   }
 
   setAtmosphere(biome: BiomeId, x: number, y: number, z: number, dt: number, blend: number): void {
@@ -140,21 +153,21 @@ export class GameRenderer {
     t: number,
   ): void {
     const k = Math.max(0, Math.min(1, t));
-    this.fog.color.lerp(new THREE.Color(opts.fogColor), k);
+    this.fog.color.lerp(this.lookScratch.fog.setHex(opts.fogColor), k);
     this.fog.density += (opts.fogDensity - this.fog.density) * k;
     this.ambient.intensity += (opts.ambient - this.ambient.intensity) * k;
-    this.ambient.color.lerp(new THREE.Color(opts.ambientColor), k);
-    const bg = this.scene.background instanceof THREE.Color ? this.scene.background : new THREE.Color(opts.bg);
-    bg.lerp(new THREE.Color(opts.bg), k);
-    this.scene.background = bg;
+    this.ambient.color.lerp(this.lookScratch.ambient.setHex(opts.ambientColor), k);
+    if (!(this.scene.background instanceof THREE.Color)) this.scene.background = new THREE.Color(opts.bg);
+    this.scene.background.lerp(this.lookScratch.bg.setHex(opts.bg), k);
+    const bg = this.scene.background;
     this.renderer.setClearColor(bg, 1);
     this.moon.intensity += (opts.moon - this.moon.intensity) * k;
-    this.moon.color.lerp(new THREE.Color(opts.moonColor), k);
+    this.moon.color.lerp(this.lookScratch.moon.setHex(opts.moonColor), k);
     this.rim.intensity += (opts.rim - this.rim.intensity) * k;
-    this.rim.color.lerp(new THREE.Color(opts.rimColor), k);
+    this.rim.color.lerp(this.lookScratch.rim.setHex(opts.rimColor), k);
     this.hemi.intensity += (opts.hemi - this.hemi.intensity) * k;
-    this.hemi.color.lerp(new THREE.Color(opts.hemiSky), k);
-    this.hemi.groundColor.lerp(new THREE.Color(opts.hemiGround), k);
+    this.hemi.color.lerp(this.lookScratch.hemi.setHex(opts.hemiSky), k);
+    this.hemi.groundColor.lerp(this.lookScratch.hemiGround.setHex(opts.hemiGround), k);
     if (this.sky) this.sky.visible = true;
   }
 

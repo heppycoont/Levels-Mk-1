@@ -167,22 +167,41 @@ export function dressGoblin(root: THREE.Object3D, variant: GoblinVariant, rarity
   root.userData.goblinVariant = variant;
 }
 
-export function makeNameplate(text: string, color: string, y = 1.55): THREE.Sprite {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 64;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.clearRect(0, 0, 256, 64);
-    ctx.fillStyle = "rgba(8,8,14,0.62)";
-    ctx.fillRect(8, 12, 240, 40);
-    ctx.font = "bold 22px sans-serif";
-    ctx.fillStyle = color;
-    ctx.textAlign = "center";
-    ctx.fillText(text.slice(0, 22), 128, 40);
+const nameplates = new Map<string, THREE.SpriteMaterial>();
+
+export function prewarmNameplates(names: string[], colors: string[]): void {
+  for (const name of names) {
+    for (const color of colors) {
+      makeNameplate(name, color);
+      for (const title of ["Champion", "Elite", "Boss"]) makeNameplate(`${title} ${name}`, color);
+    }
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+}
+
+export function makeNameplate(text: string, color: string, y = 1.55): THREE.Sprite {
+  const key = `${text}|${color}`;
+  let mat = nameplates.get(key);
+  if (!mat) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.clearRect(0, 0, 256, 64);
+      ctx.fillStyle = "rgba(8,8,14,0.62)";
+      ctx.fillRect(8, 12, 240, 40);
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillStyle = color;
+      ctx.textAlign = "center";
+      ctx.fillText(text.slice(0, 22), 128, 40);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.userData.shared = true;
+    mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    mat.userData.shared = true;
+    nameplates.set(key, mat);
+  }
+  const sprite = new THREE.Sprite(mat);
   sprite.scale.set(1.7, 0.42, 1);
   sprite.position.y = y;
   sprite.name = "nameplate";

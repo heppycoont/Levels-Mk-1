@@ -37,6 +37,12 @@ function softSprite(): THREE.CanvasTexture {
 }
 
 const sprite = { tex: null as THREE.CanvasTexture | null };
+const skyScratch = {
+  top: new THREE.Color(),
+  horizon: new THREE.Color(),
+  cloud: new THREE.Color(),
+  glow: new THREE.Color(),
+};
 
 export function makeBiomeSky(): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
@@ -107,10 +113,10 @@ export function setSkyBiome(sky: THREE.Mesh, biome: BiomeId, blend: number): voi
   if (!(mat instanceof THREE.ShaderMaterial)) return;
   const look = SKY[biome];
   const k = Math.max(0, Math.min(1, blend));
-  (mat.uniforms.uTop!.value as THREE.Color).lerp(new THREE.Color(look.top), k);
-  (mat.uniforms.uHorizon!.value as THREE.Color).lerp(new THREE.Color(look.horizon), k);
-  (mat.uniforms.uCloud!.value as THREE.Color).lerp(new THREE.Color(look.cloud), k);
-  (mat.uniforms.uGlow!.value as THREE.Color).lerp(new THREE.Color(look.glow), k);
+  (mat.uniforms.uTop!.value as THREE.Color).lerp(skyScratch.top.setHex(look.top), k);
+  (mat.uniforms.uHorizon!.value as THREE.Color).lerp(skyScratch.horizon.setHex(look.horizon), k);
+  (mat.uniforms.uCloud!.value as THREE.Color).lerp(skyScratch.cloud.setHex(look.cloud), k);
+  (mat.uniforms.uGlow!.value as THREE.Color).lerp(skyScratch.glow.setHex(look.glow), k);
   const stars = biome === "void" ? 0.85 : biome === "crypt" ? 0.45 : biome === "town" ? 0.2 : 0.08;
   mat.uniforms.uStars!.value += (stars - mat.uniforms.uStars!.value) * k;
   mat.uniforms.uTime!.value = performance.now() * 0.001;
@@ -130,6 +136,8 @@ export class BiomeParticles {
   readonly batch = new BatchedRenderer();
   private readonly systems = new Map<BiomeId, ParticleSystem>();
   private active: BiomeId | null = null;
+  private outgoing: BiomeId | null = null;
+  private fade = 1;
 
   constructor(scene: THREE.Scene) {
     scene.add(this.batch);
@@ -158,21 +166,58 @@ export class BiomeParticles {
       scene.add(system.emitter);
       this.batch.addSystem(system);
       this.systems.set(biome, system);
+      this.setOpacity(system, 0);
     }
   }
 
   update(dt: number, biome: BiomeId, x: number, y: number, z: number): void {
     if (this.active !== biome) {
-      if (this.active) {
-        const prev = this.systems.get(this.active);
-        if (prev) prev.emitter.visible = false;
+      if (this.outgoing && this.outgoing !== biome) {
+        const stale = this.systems.get(this.outgoing);
+        if (stale) {
+          stale.emitter.visible = false;
+          this.setOpacity(stale, 0);
+        }
       }
-      const next = this.systems.get(biome);
-      if (next) next.emitter.visible = true;
+      this.outgoing = this.active;
       this.active = biome;
+      this.fade = this.outgoing ? 0 : 1;
+      const next = this.systems.get(biome);
+      if (next) {
+        next.emitter.visible = true;
+        this.setOpacity(next, this.fade);
+      }
+    }
+    if (this.fade < 1) {
+      this.fade = Math.min(1, this.fade + Math.max(0, dt) * 1.35);
+      if (this.active) {
+        const current = this.systems.get(this.active);
+        if (current) this.setOpacity(current, this.fade);
+      }
+      if (this.outgoing) {
+        const prev = this.systems.get(this.outgoing);
+        if (prev) {
+          prev.emitter.visible = true;
+          prev.emitter.position.set(x, y + 1.4, z);
+          this.setOpacity(prev, 1 - this.fade);
+          if (this.fade >= 1) {
+            prev.emitter.visible = false;
+            this.setOpacity(prev, 0);
+            this.outgoing = null;
+          }
+        }
+      }
     }
     const current = this.systems.get(biome);
     if (current) current.emitter.position.set(x, y + 1.4, z);
     this.batch.update(dt);
+  }
+
+  private setOpacity(system: ParticleSystem, opacity: number): void {
+    const mat = system.material;
+    if ("opacity" in mat) {
+      mat.transparent = true;
+      mat.opacity = opacity;
+    }
   }
 }
